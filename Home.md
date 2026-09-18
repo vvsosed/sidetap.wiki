@@ -30,10 +30,10 @@ and the failure modes:
 |---|---|
 | [[Operating]] | Setup, the dashboard, the hotkeys, and what to do when it misbehaves |
 | [[Architecture]] | Ports and adapters, the module map, why threads and not asyncio |
-| [[Audio Graph|Audio-Graph]] | PipeWire routing, the duck, the virtual mic, the journal |
+| [Audio Graph](Audio-Graph) | PipeWire routing, the duck, the virtual mic, the journal |
 | [[Pipeline]] | ASR → MT → TTS, segmentation, stream rotation, playout |
-| [[Failure Modes|Failure-Modes]] | Every fail-safe and the failure it exists for |
-| [[Latency and Cost|Latency-and-Cost]] | Measured numbers, and where the time and money go |
+| [Failure Modes](Failure-Modes) | Every fail-safe and the failure it exists for |
+| [Latency and Cost](Latency-and-Cost) | Measured numbers, and where the time and money go |
 | [[Testing]] | How a suite with no audio hardware tests an audio application |
 
 ## Status
