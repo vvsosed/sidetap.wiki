@@ -8,6 +8,10 @@ no idea it is happening, and has to put it back.
 
 ## Full-replacement routing
 
+sidetap assumes **WirePlumber** is the session manager — it is the default on
+current PipeWire systems, and the autoconnect behaviour described here is
+WirePlumber's.
+
 When Zoom starts playing audio, WirePlumber autoconnects its stream to your
 speakers. sidetap **removes that link** and connects the stream to a loopback
 node called `sidetap_duck` instead, whose playback side goes to the speakers.
@@ -16,9 +20,24 @@ Everything the app plays now arrives at a node sidetap controls the volume of.
 That is what makes it possible to silence the original while the translation
 speaks — you hear the translation *instead of* the original, not on top of it.
 
-The alternative, an additive tap that leaves the app's own link in place, is
-what `tap.py` does for the cases where you only want a copy. Routing uses full
-replacement because a translation competing with the original is unusable.
+## Two links off the same ports, not a chain
+
+Routing is only half of it. `tap.py` separately makes an **additive** link from
+the same app output ports into a `pw-record` capture node — the audio that
+recognition actually listens to.
+
+So the app's output ports fan out to two places at once: the duck, which you
+hear, and the capture node, which sidetap hears. It is easy to draw this as a
+chain (app → duck → recognition) and that would be a broken design: ducking sets
+the duck node's volume to zero, so if recognition listened through it, **closing
+the duck would make sidetap deaf to the sentence it is in the middle of
+hearing** — and it would go deaf precisely when someone is speaking.
+
+The two mechanisms also differ in how they treat failure. A failed link in
+`tap.py` is deliberately not recorded, so the next poll retries it. `routing.py`
+does the same, and for the same reason: a stream marked as routed after a failed
+link is connected to nothing, permanently, with the watcher believing it is
+done.
 
 ## The duck
 

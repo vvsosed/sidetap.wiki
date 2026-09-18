@@ -1,6 +1,7 @@
 ### sidetap
 
 - [[Home]]
+- [[Operating]]
 - [[Architecture]]
 - [[Audio Graph|Audio-Graph]]
 - [[Pipeline]]

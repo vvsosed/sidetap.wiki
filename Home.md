@@ -28,6 +28,7 @@ and the failure modes:
 
 | Page | What it covers |
 |---|---|
+| [[Operating]] | Setup, the dashboard, the hotkeys, and what to do when it misbehaves |
 | [[Architecture]] | Ports and adapters, the module map, why threads and not asyncio |
 | [[Audio Graph|Audio-Graph]] | PipeWire routing, the duck, the virtual mic, the journal |
 | [[Pipeline]] | ASR → MT → TTS, segmentation, stream rotation, playout |

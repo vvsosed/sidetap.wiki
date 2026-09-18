@@ -1,24 +1,30 @@
 @startuml
 !theme plain
 skinparam defaultFontName Helvetica
-title Threads and queues — threads, not asyncio
+title Threads and queues — 11 background threads in a real run
 
 rectangle "Main thread\nTextual TUI, 10 Hz poll" as MAIN #FFF4E5
 
-package "per direction (x2)" {
-  rectangle "pw-record reader" as READ
-  rectangle "RecognitionWorker" as ASR
-  rectangle "DirectionPipeline.consume" as MT
-  rectangle "Playout.run" as PLAY
+package "PipeWireCapture.start() — 3" {
+  rectangle "pump-mic" as PMIC
+  rectangle "pump-remote" as PREM
+  rectangle "app-tap\nre-links a restarted\nstream every 2 s" as TAP
 }
-rectangle "routing watcher\nevery 2 s" as ROUTE
-rectangle "capture health\nevery 1 s" as HEALTH
 
-queue "DroppingQueue\n400 blocks ~40 s" as Q1
-queue "results Queue" as Q2
-queue "playout deque\nlag cap 12 s" as Q3
+package "Session.start() — 8" {
+  rectangle "routing-watch\nevery 2 s" as ROUTE
+  rectangle "capture-health\nevery 1 s" as HEALTH
+  rectangle "asr-in / asr-out" as ASR
+  rectangle "mt-in / mt-out" as MT
+  rectangle "playout-in / playout-out" as PLAY
+}
 
-READ --> Q1
+queue "DroppingQueue x2\n400 blocks ~40 s" as Q1
+queue "results Queue x2" as Q2
+queue "playout deque x2\nlag cap 12 s" as Q3
+
+PMIC --> Q1
+PREM --> Q1
 Q1 --> ASR
 ASR --> Q2
 Q2 --> MT
@@ -32,23 +38,22 @@ PLAY ..> "Metrics"
 HEALTH ..> "Metrics"
 
 note right of MAIN
-  One-way dependency. The TUI polls
-  Metrics; nothing in the pipeline ever
-  calls into the TUI. A worker touching
-  a Textual widget would corrupt the
-  display or deadlock it.
+  One-way dependency. The TUI polls Metrics;
+  nothing in the pipeline ever calls into the
+  TUI. A worker touching a Textual widget
+  would corrupt the display or deadlock it.
 end note
 
 note bottom of Q1
-  Drops rather than blocking: blocking here
-  would stall pw-record itself. Every drop is
-  counted and surfaced, because audio lost
-  silently reads as nobody talking.
+  Drops rather than blocks: blocking would stall
+  pw-record itself. Every drop is counted and
+  surfaced — audio lost silently reads back as
+  nobody having spoken.
 end note
 
-note bottom
-  Threads, not asyncio: the Google SDKs hand back
-  **synchronous generators**, and StreamingRecognize
-  blocks. An event loop would gain nothing here.
+note bottom of TAP
+  Shutdown joins the two groups separately,
+  but on ONE shared 3 s deadline: restoring the
+  graph matters more than a tidy exit.
 end note
 @enduml

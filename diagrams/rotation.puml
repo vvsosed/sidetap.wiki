@@ -4,42 +4,52 @@ skinparam defaultFontName Helvetica
 title Stream rotation — and why two clocks are not one clock
 
 participant "RecognitionWorker" as W
-participant "StreamClock\n(wall clock)" as SC
-participant "AudioTimeline\n(audio sent)" as AT
+participant "StreamClock\nsession-absolute time" as SC
+participant "AudioTimeline\nposition in audio SENT" as AT
 participant "Google\nStreamingRecognize" as G
 
-W -> SC : started at 0 s
+W -> SC : offset 0 s
 W -> AT : offset 0 s
 W -> G : open stream 1
 activate G
-
-W -> G : blocks that passed the gate
+W -> G : only the blocks that passed the gate
 note right of AT
-  After 240 s of wall clock, only
-  ~72 s of audio has been sent —
-  the gate dropped the rest.
+  After 240 s of wall clock the engine has
+  received only ~70 s of audio — the gate
+  dropped the rest. So a result reported at
+  "t = 30 s" means 30 s **into what was sent**,
+  not 30 s into the call.
 end note
 
-SC --> W : should_rotate() at 240 s
+SC --> W : should_rotate() — 240 s elapsed
 note left of SC
-  Google caps a stream at 5 min.
-  Rotation is driven by WALL CLOCK,
-  because the cap is wall clock.
+  Google caps one stream at 5 minutes.
+  Rotation is driven by ELAPSED time,
+  because the cap is on elapsed time.
 end note
 W -> G : close
 deactivate G
 
-W -> AT : carry the offset forward (72 s)
+W -> SC : rotated(last_chunk_t)
+note right of SC
+  Carried forward is the **session-absolute
+  timestamp of the last chunk** — about 240 s
+  here — taken straight from AudioChunk.t_start.
+  Not the ~70 s of audio sent, and not passed
+  through absolute() first: doing that
+  double-applies the offset and compounds on
+  every rotation.
+end note
+
 W -> G : open stream 2
 activate G
 note right of G
-  A fresh stream numbers its results
-  from ZERO. Without carrying the
-  offset, every timestamp after the
-  first rotation would restart — and
-  the bilingual transcript's two
-  columns would stop lining up.
+  A fresh stream numbers its results from ZERO.
+  Without carrying the offset, every timestamp
+  after the first rotation would restart and the
+  transcript's two columns would stop lining up.
 end note
-G --> W : result at t=3 s  ->  transcript t=75 s
+G --> W : result at stream t=3 s
+W -> W : -> session t ~= 243 s
 deactivate G
 @enduml

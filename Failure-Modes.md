@@ -8,7 +8,11 @@ Every fail-safe in sidetap answers one question:
 Silence is the worst outcome. Hearing the other party untranslated is a
 degraded call; hearing nothing is a broken one with no way to tell why.
 
-![the duck and the ways around it](images/duck-state.png)
+![the duck's two states](images/duck-state.png)
+
+The duck cycles automatically on every playout tick. **Bypass** and **mute** are
+separate, manual overrides that sit on top of it rather than states of it — they
+are covered in [[Operating]].
 
 ## The duck defaults to open
 

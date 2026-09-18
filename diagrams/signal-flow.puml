@@ -4,7 +4,6 @@ skinparam defaultFontName Helvetica
 skinparam rectangle {
   BackgroundColor<<remote>> #E8F0FE
   BackgroundColor<<you>> #FFF4E5
-  BackgroundColor<<cloud>> #F3E8FD
   BorderColor #555555
 }
 title sidetap — two independent directions over one audio graph
@@ -12,42 +11,48 @@ title sidetap — two independent directions over one audio graph
 actor "Remote party\nspeaks ru-RU" as Them
 actor "You\nspeak en-US" as You
 
-rectangle "IN direction" <<remote>> {
+rectangle "IN direction — what they say" <<remote>> {
   rectangle "Messenger\n(Zoom / Viber)" as App
+  rectangle "capture node\npw-record" as Cap
   rectangle "duck node\nsidetap_duck" as Duck
   rectangle "ASR ru-RU" as AsrIn
-  rectangle "Translate\nru -> en" as MtIn
+  rectangle "Translate ru -> en" as MtIn
   rectangle "TTS en voice" as TtsIn
   rectangle "Your headphones" as Phones
 }
 
-rectangle "OUT direction" <<you>> {
+rectangle "OUT direction — what you say" <<you>> {
   rectangle "Your microphone" as Mic
   rectangle "ASR en-US" as AsrOut
-  rectangle "Translate\nen -> ru" as MtOut
+  rectangle "Translate en -> ru" as MtOut
   rectangle "TTS ru voice" as TtsOut
   rectangle "sidetap_tts_sink\n-> sidetap_virtmic" as VirtMic
 }
 
 Them --> App : their voice
-App --> Duck : pw-link\n(full replacement)
-Duck --> AsrIn : 16 kHz s16 mono
+
+App --> Cap : <b>tap</b> — app ports linked\ndirectly into pw-record
+App --> Duck : <b>route</b> — app unlinked from\nthe speakers, linked here
+
+Cap --> AsrIn : 16 kHz s16 mono
 AsrIn --> MtIn : final transcript
-MtIn --> TtsIn : translated text
+MtIn --> TtsIn
 TtsIn --> Phones : 24 kHz PCM
-Duck --> Phones : original,\nsilenced while\ntranslation plays
+Duck --> Phones : the original,\nsilenced while the\ntranslation speaks
 
 You --> Mic
 Mic --> AsrOut : 16 kHz s16 mono
 AsrOut --> MtOut
 MtOut --> TtsOut
 TtsOut --> VirtMic : 24 kHz PCM
-VirtMic --> App : selected as\nyour microphone
+VirtMic --> App : selected as your microphone
 App --> Them
 
-note bottom of Duck
-  The app keeps no link to the speakers.
-  Everything it plays arrives here first,
-  so the original can be silenced.
+note bottom of Cap
+  **The tap and the duck are two separate links
+  off the same app ports, not a chain.**
+  Recognition must NOT listen through the duck:
+  closing the duck would then make sidetap deaf
+  to the sentence it is in the middle of hearing.
 end note
 @enduml

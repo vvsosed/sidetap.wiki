@@ -77,6 +77,18 @@ drains in the gaps. Pointed at a continuous monologue — a lecture video, a
 podcast — the backlog can only grow: speaking 4 s of translation takes 4 s,
 during which another 4 s of source arrives, plus pipeline latency on top.
 
-Measured against a lecture in Firefox: backlog reached 26 s and the lag cap
-dropped 3 of 6 utterances. That is the cap doing its job. Simultaneous
-interpretation of unbroken speech is not something a cascaded pipeline can do.
+Observed pointing sidetap at a lecture playing in Firefox — the log is the
+whole story:
+
+```
+WARNING sidetap.playout: in playout 26.2s behind; dropped an utterance (1 total)
+WARNING sidetap.playout: in playout 16.0s behind; dropped an utterance (2 total)
+WARNING sidetap.playout: in playout  4.0s behind; dropped an utterance (3 total)
+```
+
+Half the inbound utterances were dropped, and the cap was doing exactly its job:
+without it the delay grows without bound. Simultaneous interpretation of unbroken
+speech is not something a cascaded pipeline can do.
+
+Against a conversation with natural pauses, the same build dropped **nothing**
+across 17 utterances — the backlog drains in the gaps.

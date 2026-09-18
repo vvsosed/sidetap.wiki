@@ -14,14 +14,10 @@ synthesis 872 ms, **1928 ms end to end**.
 `webrtcvad` at aggressiveness 2, with a **500 ms tail** after every utterance so
 the engine has enough trailing audio to finalise.
 
-This is the single biggest cost lever in the project. Measured against the real
-detector: 30 blocks of pure silence pass only the tail and then nothing, while a
-pattern that is 40% speech passes 58% of wall clock. That is the difference
-between **~$0.10 and ~$1.92 per hour**.
-
-It is also why `sidetap doctor` fails loudly when `webrtcvad` is missing rather
-than degrading quietly — without it every direction streams its silence too, and
-the cheap case becomes the expensive one with nothing to indicate it.
+This is the single biggest cost lever in the project — see
+[[Latency and Cost|Latency-and-Cost]] for what it is worth in money, and why
+`doctor` treats a missing `webrtcvad` as a failure rather than degrading
+quietly.
 
 ## Keepalive lives in the worker, not the gate
 
@@ -54,6 +50,12 @@ removed.
 
 ## The segmenter seam
 
+Recognition is **Chirp 2** (`chirp_2`) in `europe-west4`. Not Chirp 3, which
+Google withdrew from general availability — it now returns 403 for every locale.
+Not Frankfurt either: `chirp_2` does not exist there, and the models that do
+(`long`, `short`) accept `en-US` but reject `ru-RU`. Synthesis is a different
+model generation, **Chirp 3 HD**, which is unaffected.
+
 `FinalsOnlySegmenter` today: one `Unit` per final result. Simple and correct.
 
 The seam exists for **LocalAgreement-2**, which commits a clause as soon as two
@@ -71,15 +73,11 @@ Playout writes 20 ms chunks to one long-lived `pw-cat --playback`. There is no
 `sleep` anywhere in the loop: `pw-cat` blocking when its buffer is full *is* the
 clock. A sleep-paced loop was measured drifting −0.69%, which starves the sink.
 
-The stdin pipe is shrunk to **16 KiB** with `F_SETPIPE_SZ`. The default 64 KiB
-holds 1.3 s of audio, and because playout writes silence continuously between
-utterances, that buffer sits *ahead of every real utterance*. Shrinking it took
-about **960 ms off every translation** — the largest single latency win in the
-project.
+The stdin pipe is shrunk to **16 KiB** with `F_SETPIPE_SZ`, which took about
+960 ms off every translation — see [[Latency and Cost|Latency-and-Cost]].
 
-The **lag cap** drops queued utterances once the backlog exceeds 12 s. This is
-what you hit pointing sidetap at a continuous monologue: speaking 4 s of
-translation takes 4 s, during which another 4 s of source arrives, so the
-backlog only grows. Dropping bounds the delay; the alternative is drifting
-minutes behind. Every dropped utterance is written to the transcript marked
-`dropped`, because audio lost without a marker reads back as silence.
+The **lag cap** drops queued utterances once the backlog exceeds 12 s, which
+bounds how far behind the conversation you can drift. Every dropped utterance is
+written to the transcript marked `dropped`, because audio lost without a marker
+reads back as silence. What provokes it, and why it is a property of the design
+rather than a bug, is in [[Latency and Cost|Latency-and-Cost]].

@@ -3,18 +3,37 @@
 ## Ports and adapters
 
 Every piece of the outside world — PipeWire, subprocesses, three Google APIs,
-the clock — sits behind a `typing.Protocol`. There are 14 of them, each with
-one real implementation and one fake.
+the clock — sits behind a `typing.Protocol`. There are **14**, each with a real
+implementation and, where a test needs one, a fake.
 
-![ports and adapters](images/ports-adapters.png)
+| Protocol | Real | Fake |
+|---|---|---|
+| `GraphSource` | `PwDumpGraphSource` | `FakeGraphSource` |
+| `ProcessLauncher` | `SubprocessLauncher` | `FakeLauncher` |
+| `ManagedProcess` | `PopenProcess` | `FakeProcess` |
+| `WritableProcess` | `PopenWriter` | `FakeWritableProcess` |
+| `Linker` | `PwLinkLinker` | `FakeLinker` |
+| `Unlinker` | `PwLinkLinker` | `FakeLinker` |
+| `VolumeControl` | `WpctlVolumeControl` | `FakeVolumeControl` |
+| `LoopbackFactory` | `PwLoopbackFactory` | `FakeLoopbackFactory` |
+| `AudioSink` | `PwCatSink` | `FakeAudioSink` |
+| `Clock` | `SystemClock` | `FakeClock` |
+| `Recognizer` | `GoogleRecognizer` (Chirp 2) | `FakeRecognizer` |
+| `Translator` | `GoogleTranslator` | `FakeTranslator` |
+| `Synthesizer` | `ChirpSynthesizer` (Chirp 3 HD) | `FakeSynthesizer` |
+| `Segmenter` | `FinalsOnlySegmenter` | — (real one is already pure) |
+
+`Linker` and `Unlinker` are separate protocols served by one class, so a caller
+can declare that it only ever links, or only ever unlinks.
 
 This is not architecture for its own sake. It is what makes the test suite run
 in **3.8 seconds with no audio hardware, no network and no credentials**, which
 in turn is what makes it runnable on every change. An audio application whose
 tests need a sound card gets tested rarely.
 
-`adapters.py` is the only module in the package that starts a subprocess.
-Keeping that in one place is the whole reason everything else is testable.
+Every subprocess on the audio path starts in `adapters.py`, behind a port.
+`recorder.py` and `doctor.py` are the two deliberate exceptions — neither is on
+the audio path, and both are reached only from a command the user ran.
 
 ## Module map
 
@@ -38,6 +57,11 @@ Keeping that in one place is the whole reason everything else is testable.
 | `run.py` | The composition root: builds everything, owns shutdown. |
 | `cli.py` | Argument parsing and error presentation. |
 | `tui.py` | Textual dashboard. Polls; is never called into. |
+| `ports.py` | The 14 Protocols. Imports nothing from the package. |
+| `types.py` | Shared dataclasses and every tuning constant. |
+| `recorder.py` | The `pw-record` process lifecycle. |
+| `doctor.py` | Environment and API checks; installs the virtual-mic config. |
+| `cost.py` | Rates and the running spend estimate. |
 
 ## Threads, not asyncio
 
@@ -45,7 +69,9 @@ Keeping that in one place is the whole reason everything else is testable.
 
 The Google SDKs hand back **synchronous generators**, and `StreamingRecognize`
 blocks. Wrapping that in an event loop would add a layer and buy nothing.
-Eight threads, bounded queues, and one lock around `Metrics` is the whole
+**Eleven background threads** in a real run — eight from `Session.start()`
+plus three from `PipeWireCapture.start()` (two pumps and the app-tap watcher) —
+with bounded queues and one lock around `Metrics`. That is the whole
 concurrency model.
 
 Two rules hold it together:
