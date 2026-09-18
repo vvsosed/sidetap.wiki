@@ -1,0 +1,50 @@
+@startuml
+!theme plain
+skinparam defaultFontName Helvetica
+title One inbound utterance, end to end (measured medians)
+
+participant "pw-record" as REC
+participant "SilenceGate\nwebrtcvad" as VAD
+participant "RecognitionWorker" as ASR
+participant "Segmenter" as SEG
+participant "DirectionPipeline" as PIPE
+participant "Playout" as PLAY
+participant "DuckControl" as DUCK
+
+REC -> VAD : 100 ms block
+activate VAD
+VAD -> VAD : speech?
+note right: silence is dropped past a\n500 ms tail — that is what\nkeeps an idle hour at ~$0.10
+VAD -> ASR : forward
+deactivate VAD
+
+ASR -> ASR : StreamingRecognize
+note right: interim results stream continuously
+ASR -> SEG : interim (every one)
+note right
+  Interims reach the segmenter even
+  though FinalsOnlySegmenter drops them.
+  LocalAgreement-2 would need them, and
+  filtering earlier makes the seam useless.
+end note
+ASR -> SEG : final  ~676 ms
+SEG -> PIPE : Unit
+PIPE -> PIPE : translate  ~350 ms
+PIPE -> PIPE : synthesise ~872 ms
+PIPE -> PLAY : Translated (24 kHz PCM)
+
+PLAY -> DUCK : close()
+activate DUCK
+note right of DUCK: wpctl set-volume <id> 0.0\nthe original goes silent
+loop every 20 ms chunk
+  PLAY -> PLAY : write to pw-cat
+end
+PLAY -> DUCK : open()
+deactivate DUCK
+note right of DUCK: original audible again\nin the gap
+
+note over REC, DUCK
+  Median total: 1928 ms over 17 utterances.  Target: under 2500 ms per direction.
+  Worst observed: 4837 ms - synthesis is the variable term.
+end note
+@enduml

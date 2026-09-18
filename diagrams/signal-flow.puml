@@ -1,0 +1,53 @@
+@startuml
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam rectangle {
+  BackgroundColor<<remote>> #E8F0FE
+  BackgroundColor<<you>> #FFF4E5
+  BackgroundColor<<cloud>> #F3E8FD
+  BorderColor #555555
+}
+title sidetap — two independent directions over one audio graph
+
+actor "Remote party\nspeaks ru-RU" as Them
+actor "You\nspeak en-US" as You
+
+rectangle "IN direction" <<remote>> {
+  rectangle "Messenger\n(Zoom / Viber)" as App
+  rectangle "duck node\nsidetap_duck" as Duck
+  rectangle "ASR ru-RU" as AsrIn
+  rectangle "Translate\nru -> en" as MtIn
+  rectangle "TTS en voice" as TtsIn
+  rectangle "Your headphones" as Phones
+}
+
+rectangle "OUT direction" <<you>> {
+  rectangle "Your microphone" as Mic
+  rectangle "ASR en-US" as AsrOut
+  rectangle "Translate\nen -> ru" as MtOut
+  rectangle "TTS ru voice" as TtsOut
+  rectangle "sidetap_tts_sink\n-> sidetap_virtmic" as VirtMic
+}
+
+Them --> App : their voice
+App --> Duck : pw-link\n(full replacement)
+Duck --> AsrIn : 16 kHz s16 mono
+AsrIn --> MtIn : final transcript
+MtIn --> TtsIn : translated text
+TtsIn --> Phones : 24 kHz PCM
+Duck --> Phones : original,\nsilenced while\ntranslation plays
+
+You --> Mic
+Mic --> AsrOut : 16 kHz s16 mono
+AsrOut --> MtOut
+MtOut --> TtsOut
+TtsOut --> VirtMic : 24 kHz PCM
+VirtMic --> App : selected as\nyour microphone
+App --> Them
+
+note bottom of Duck
+  The app keeps no link to the speakers.
+  Everything it plays arrives here first,
+  so the original can be silenced.
+end note
+@enduml

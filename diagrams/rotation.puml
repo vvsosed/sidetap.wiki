@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+skinparam defaultFontName Helvetica
+title Stream rotation — and why two clocks are not one clock
+
+participant "RecognitionWorker" as W
+participant "StreamClock\n(wall clock)" as SC
+participant "AudioTimeline\n(audio sent)" as AT
+participant "Google\nStreamingRecognize" as G
+
+W -> SC : started at 0 s
+W -> AT : offset 0 s
+W -> G : open stream 1
+activate G
+
+W -> G : blocks that passed the gate
+note right of AT
+  After 240 s of wall clock, only
+  ~72 s of audio has been sent —
+  the gate dropped the rest.
+end note
+
+SC --> W : should_rotate() at 240 s
+note left of SC
+  Google caps a stream at 5 min.
+  Rotation is driven by WALL CLOCK,
+  because the cap is wall clock.
+end note
+W -> G : close
+deactivate G
+
+W -> AT : carry the offset forward (72 s)
+W -> G : open stream 2
+activate G
+note right of G
+  A fresh stream numbers its results
+  from ZERO. Without carrying the
+  offset, every timestamp after the
+  first rotation would restart — and
+  the bilingual transcript's two
+  columns would stop lining up.
+end note
+G --> W : result at t=3 s  ->  transcript t=75 s
+deactivate G
+@enduml

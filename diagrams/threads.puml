@@ -1,0 +1,54 @@
+@startuml
+!theme plain
+skinparam defaultFontName Helvetica
+title Threads and queues — threads, not asyncio
+
+rectangle "Main thread\nTextual TUI, 10 Hz poll" as MAIN #FFF4E5
+
+package "per direction (x2)" {
+  rectangle "pw-record reader" as READ
+  rectangle "RecognitionWorker" as ASR
+  rectangle "DirectionPipeline.consume" as MT
+  rectangle "Playout.run" as PLAY
+}
+rectangle "routing watcher\nevery 2 s" as ROUTE
+rectangle "capture health\nevery 1 s" as HEALTH
+
+queue "DroppingQueue\n400 blocks ~40 s" as Q1
+queue "results Queue" as Q2
+queue "playout deque\nlag cap 12 s" as Q3
+
+READ --> Q1
+Q1 --> ASR
+ASR --> Q2
+Q2 --> MT
+MT --> Q3
+Q3 --> PLAY
+
+MAIN ..> "Metrics" : snapshot() under a lock
+ASR ..> "Metrics"
+MT ..> "Metrics"
+PLAY ..> "Metrics"
+HEALTH ..> "Metrics"
+
+note right of MAIN
+  One-way dependency. The TUI polls
+  Metrics; nothing in the pipeline ever
+  calls into the TUI. A worker touching
+  a Textual widget would corrupt the
+  display or deadlock it.
+end note
+
+note bottom of Q1
+  Drops rather than blocking: blocking here
+  would stall pw-record itself. Every drop is
+  counted and surfaced, because audio lost
+  silently reads as nobody talking.
+end note
+
+note bottom
+  Threads, not asyncio: the Google SDKs hand back
+  **synchronous generators**, and StreamingRecognize
+  blocks. An event loop would gain nothing here.
+end note
+@enduml

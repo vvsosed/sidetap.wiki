@@ -1,0 +1,97 @@
+# Failure modes
+
+Every fail-safe in sidetap answers one question:
+
+> **If this breaks mid-call, does the user still hear the person they are
+> talking to?**
+
+Silence is the worst outcome. Hearing the other party untranslated is a
+degraded call; hearing nothing is a broken one with no way to tell why.
+
+![the duck and the ways around it](images/duck-state.png)
+
+## The duck defaults to open
+
+`DuckControl` starts open and only ever closes while it is actively writing
+speech. If sidetap crashes, the recognition stream dies, or a translation
+fails, the duck is left open and the original remains audible.
+
+Closed-by-default would invert this: any failure would cut you off from the
+call entirely, by the tool meant to help you follow it.
+
+The same reasoning governs `set_volume`, which returns `False` rather than
+raising, and only flips the internal flag on a **successful** call. Flipping it
+regardless would desync the flag from the real volume, and the next transition
+would decide it was already in the target state and skip retrying.
+
+## One direction dying does not drop the call
+
+A bad `--their-lang` is a fatal, non-retryable configuration error — for **that
+direction**. The two directions carry different language codes, so a failure in
+one says nothing about the other.
+
+`stop` is therefore per-direction. Only when both are dead does the session
+stop. A dead IN direction still leaves the remote party audible; a dead OUT
+direction trips the dead-air alarm. The user is told loudly rather than having
+the call dropped out from under them.
+
+## Two different alarms, named separately
+
+| Alarm | Meaning | Where it comes from |
+|---|---|---|
+| `NO AUDIO ARRIVING` | Nothing is reaching the capture queue | Arrival counter stops advancing |
+| `DEAD AIR` | You spoke and nothing came out the far end | Gap between a final and audio queued |
+
+They sit at opposite ends of the pipeline and need opposite responses, so they
+are named rather than merely coloured. The no-audio watch is armed for the mic
+immediately, but for the inbound direction only once the router has actually
+rewired a stream — otherwise starting sidetap before the call, which is
+ordinary, alarms every time and trains the real warning out of the user.
+
+## Losing audio silently is treated as a bug
+
+Both capture queues drop rather than block, because blocking would stall
+`pw-record` itself. But every drop is **counted and surfaced**:
+
+- capture drops → polled into `Metrics` by a health thread
+- playout drops → written to the transcript marked `dropped`
+
+The reference implementation this project grew from had a bug where a network
+outage overflowed a queue, the drops were logged, and the output carried no
+marker — so a lost stretch of conversation read back as if nobody had been
+talking. Anywhere audio can be lost, sidetap leaves a mark.
+
+## Errors must be visible
+
+Logging writes to stderr, **except** in TUI mode, where Textual paints over the
+whole screen and every log line is destroyed as it is written. In that mode
+logs go to `~/.local/state/sidetap/sidetap.log` and the path is printed before
+the TUI starts.
+
+This was not theoretical. A real run failed with both directions dying on a 403
+at the first audio block; the panes went red, and the reason existed nowhere the
+user could reach it.
+
+## The graph always goes back
+
+`shutdown()` restores the audio graph in a `finally`, even when joining workers
+raised, and even when the session failed during setup. `run_session` wraps both
+`setup()` **and** `start()`, because `start()` runs after the graph has already
+been rewired and can still fail — `capture.start()` can time out, and building
+a recognition client is a live network call that can fail for the second
+direction after the first succeeded.
+
+A `kill -9` is covered by the journal instead: `doctor --repair`, and an
+automatic `repair()` at every startup.
+
+## Fail loudly where silence would be plausible
+
+`setup()` refuses to start when `sidetap_tts_sink` is missing, rather than
+falling back. `pw-cat` with no `--target` autoconnects to the default sink — so
+a fallback would send the outbound translation to your own speakers while the
+remote party heard silence, with nothing anywhere saying so.
+
+That check runs *first*, before the router touches anything, because it is a
+pure read and the failure it catches is a first-run failure. Checking it after
+`engage()` would mean the one machine it fires on gets its call audio rewired
+and then an exception.

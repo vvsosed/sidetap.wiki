@@ -1,0 +1,50 @@
+@startuml
+!theme plain
+skinparam defaultFontName Helvetica
+title The duck, and the two ways to step around it
+
+state "Duck OPEN\nyou hear the original" as Open
+state "Duck CLOSED\noriginal silenced" as Closed
+state "BYPASS\nno interpretation at all" as Bypass
+state "MUTE OUT\nthey hear nothing from you" as Mute
+
+[*] --> Open : default-open, deliberately
+
+Open --> Closed : a translation starts playing
+Closed --> Open : queue empty again
+
+Open --> Bypass : press **b**
+Bypass --> Open : press **b**
+
+Open --> Mute : press **m**
+Mute --> Open : press **m**
+
+note right of Open
+  **Default-open is the fail-safe.**
+  If sidetap crashes, the stream dies,
+  or a translation fails, the duck is
+  left open and you still hear the
+  person you are talking to.
+
+  Closed-by-default would mean any
+  failure cuts you off from the call
+  entirely.
+end note
+
+note right of Bypass
+  Three things at once:
+  1. duck opens
+  2. real mic linked to the virtual mic
+  3. both playouts suppressed
+
+  Miss the third and a robot talks over
+  the conversation you just stepped out of.
+end note
+
+note bottom of Mute
+  One direction only. They hear nothing;
+  you still hear their translation.
+  The backlog is discarded on entry — it
+  describes a conversation that has moved on.
+end note
+@enduml
