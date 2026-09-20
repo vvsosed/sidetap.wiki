@@ -16,16 +16,18 @@ Measured over 17 spoken utterances across two sessions, English into Russian:
 | Synthesis | 872 ms | 368 ms | 3272 ms |
 | **Total, end to end** | **1928 ms** | 1144 ms | 4837 ms |
 
-Target is under 2.5 s per direction, so the median fits comfortably. The tail
-does not: synthesis of a long sentence reached 3.3 s on its own, and the worst
-utterance took 4.8 s end to end. Synthesis is both the largest term and by far
-the most variable, which is what makes the unexploited streaming below the
-obvious next win.
+Those synthesis figures are what a **whole** utterance cost to synthesise.
+Playout no longer waits for that — see below — so the synthesis term the
+listener actually experiences is now about 200 ms, and the end-to-end median
+is closer to 1.2 s. The table is kept as measured because it is what the
+per-stage work costs; what changed is how much of it happens before you hear
+anything.
 
 ### Where the time was won
 
 | Change | Saving |
 |---|---|
+| Streaming synthesis into playout | **270 ms short, 840 ms medium, 2070 ms long** |
 | Shrinking the `pw-cat` stdin pipe to 16 KiB | **~960 ms per utterance** |
 | Warming the TTS connection during setup | ~280 ms, first utterance only |
 
@@ -33,16 +35,42 @@ The pipe was the largest single win in the project. The default 64 KiB pipe
 holds 1.3 s of audio, and since playout writes silence continuously between
 utterances, that buffer sat *ahead of every real utterance*.
 
+### Streaming synthesis, the largest win
+
+Chirp 3 HD streams: the first chunk is always 200 ms of audio and arrives in
+182–337 ms warm, every later chunk is 240 ms arriving about 30 ms apart, and
+production runs 4.7–7.1× faster than playback. The pipeline exploits that —
+`_speak` appends each chunk to a playout utterance as it arrives rather than
+joining the generator first.
+
+Measured through the real pipeline:
+
+| Utterance | Heard at | Previously | Saved |
+|---|---|---|---|
+| short, 2.2 s | 200 ms | 470 ms | **270 ms** |
+| medium, 6.9 s | 200 ms | 1040 ms | **840 ms** |
+| long, 16.6 s | 200 ms | 2270 ms | **2070 ms** |
+
+The shape of that result matters more than its size: **every sentence now
+starts at about 200 ms regardless of length.** Before, the wait grew with the
+sentence, so the longest ones — carrying the most — arrived latest.
+
+An earlier version of this page said fixing this meant accepting an estimated
+backlog instead of a known one. It did not. Chunks arrive several times faster
+than they play, so counting only bytes that have actually arrived understates
+the backlog by a fraction of one utterance and self-corrects within about a
+second. The lag cap stayed measured.
+
 ### Where the time is still lost
 
-Chirp 3 HD streams: 6.2 s of Russian arrives as 27 chunks, the first within
-186–267 ms warm. **The pipeline does not exploit that.** It joins the whole
-stream before queueing, because the lag cap needs an utterance's duration up
-front to measure backlog in seconds. That costs the difference between
-time-to-first-chunk and full synthesis wall time — roughly 400–850 ms.
+Recognition finality. Chirp must declare a result final before translation
+starts at all, so the remaining floor is ASR plus MT. `FinalsOnlySegmenter` is
+the placeholder for LocalAgreement-2, which would commit a clause once two
+interim hypotheses agree — see [[Pipeline]]. That seam exists and is unused.
 
-Fixing it means accepting an estimated backlog instead of a known one. That
-trade has not been made yet.
+`--mt-model general/nmt` is also worth about **195 ms** against the default
+translation LLM (Experiment 3), at some cost to idiom — the gain shows up on
+idiom rather than plain sentences.
 
 ## Where the money goes
 
@@ -85,6 +113,10 @@ WARNING sidetap.playout: in playout 26.2s behind; dropped an utterance (1 total)
 WARNING sidetap.playout: in playout 16.0s behind; dropped an utterance (2 total)
 WARNING sidetap.playout: in playout  4.0s behind; dropped an utterance (3 total)
 ```
+
+(Those figures are from before a fix to the warning itself, which measured the
+backlog *after* removing the utterance it was reporting on and so understated
+it. The drops were real; the numbers were low.)
 
 Half the inbound utterances were dropped, and the cap was doing exactly its job:
 without it the delay grows without bound. Simultaneous interpretation of unbroken

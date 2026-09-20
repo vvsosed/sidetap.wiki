@@ -58,8 +58,15 @@ Two panes, one per direction. Each shows the interim transcript as it forms,
 the committed source text, the translation, and a status line:
 
 ```
-asr ●  mt ●  tts ●   lag 0.4s   dropped 0/0   asr 676 mt 350 tts 872
+asr ●  mt ●  tts ●   lag 0.4s   dropped 0/0   asr 676 mt 350 tts 204
 ```
+
+The `tts` figure is the wait until playout **accepted** the first chunk, not
+how long the whole sentence took to synthesise — playout starts speaking before
+synthesis finishes, so it reads around 200 ms whatever the sentence's length.
+Full synthesis time goes to the `.jsonl` transcript as `tts_total_ms` and is
+not shown here. A transcript recorded before that change is not comparable on
+this field. See [[Latency and Cost|Latency-and-Cost]].
 
 Health markers are three distinct glyphs — `●` OK, `◐` retrying, `○` failed —
 so they are readable without colour. `dropped` is `playout/capture`: utterances

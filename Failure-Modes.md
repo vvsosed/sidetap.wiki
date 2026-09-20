@@ -23,6 +23,37 @@ fails, the duck is left open and the original remains audible.
 Closed-by-default would invert this: any failure would cut you off from the
 call entirely, by the tool meant to help you follow it.
 
+### The one case where it stays shut on purpose
+
+Since playout starts an utterance before synthesis has finished, a sentence can
+run dry part-way through. Reopening the duck for that gap would let a burst of
+the untranslated original through the middle of a translated sentence, which is
+more jarring than a brief silence — so the duck **holds shut** across it, and
+for up to two seconds you hear nothing from anyone.
+
+That is the only deliberate silence in sidetap, and it is bounded for exactly
+the reason this page exists. After **2 s** the utterance is given up on, the
+duck reopens, and the original returns. A duck that stayed shut would leave the
+other party talking to someone who cannot hear them, and `Playout.run`'s
+`finally` cannot clear it if the thread is blocked rather than dying.
+
+Two things follow from that, and both were bugs before they were rules:
+
+- The drop callback writes the transcript, so it runs **after** the playout
+  lock is released. Under the lock, a slow disk froze the playout thread with
+  the duck wherever it was last set. Reproduced while fixing it, by blocking
+  the callback for three seconds: one tick got through, against the fifty a
+  second a healthy loop runs at.
+- The synthesis stream carries a **30 s deadline**. Without one a hung RPC
+  parked a direction indefinitely with its health marker still green, because
+  health is only set when the loop exits.
+
+There is no dead-air watch on the inbound direction, deliberately: a stall
+there is not silent. Playout goes idle, the duck opens, and the remote party's
+untranslated voice becomes audible on its own — a faster signal than any alarm.
+Outbound needs the watch precisely because you cannot hear what the far end
+hears.
+
 The same reasoning governs `set_volume`, which returns `False` rather than
 raising, and only flips the internal flag on a **successful** call. Flipping it
 regardless would desync the flag from the real volume, and the next transition
@@ -58,7 +89,19 @@ Both capture queues drop rather than block, because blocking would stall
 `pw-record` itself. But every drop is **counted and surfaced**:
 
 - capture drops → polled into `Metrics` by a health thread
-- playout drops → written to the transcript marked `dropped`
+- playout drops → written to the transcript, marked with **why**
+
+There are three such markers, because the causes are genuinely different and a
+marker that names the wrong one is worse than a vague one:
+
+| Marker | What happened |
+|---|---|
+| `_(not spoken)_` | The lag cap or bypass discarded it |
+| `_(not spoken: synthesis stalled)_` | The producer went quiet before a chunk played |
+| `_(cut short before the end)_` | It was playing, and stopped |
+
+The source line is written in every case. Losing the row loses the other
+party's sentence with it, so it reads back as though they never spoke.
 
 The reference implementation this project grew from had a bug where a network
 outage overflowed a queue, the drops were logged, and the output carried no

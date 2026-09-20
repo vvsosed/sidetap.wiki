@@ -1,6 +1,6 @@
 # Testing
 
-**373 tests, ~3.8 seconds, no audio hardware, no network, no credentials.**
+**441 tests, ~3.8 seconds, no audio hardware, no network, no credentials.**
 
 That combination is the point. An audio application whose tests need a sound
 card and a cloud account gets tested rarely, and the bugs that matter here are

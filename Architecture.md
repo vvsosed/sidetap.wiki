@@ -51,7 +51,7 @@ the audio path, and both are reached only from a command the user ran.
 | `translate.py` | Cloud Translation with a sticky fallback to NMT. |
 | `tts.py` | Chirp 3 HD synthesis. |
 | `pipeline.py` | One direction wired end to end. Instantiated twice. |
-| `playout.py` | The duck, the lag cap, writing to `pw-cat`. |
+| `playout.py` | The duck, the lag cap, growable utterances, writing to `pw-cat`. |
 | `metrics.py` | One lock-guarded snapshot for the UI. |
 | `transcript.py` | Append-only JSONL, Markdown at close. |
 | `run.py` | The composition root: builds everything, owns shutdown. |

@@ -38,7 +38,7 @@ and the failure modes:
 
 ## Status
 
-Working end to end. 373 tests, ~3.8 s, no hardware or credentials required.
+Working end to end. 441 tests, ~3.8 s, no hardware or credentials required.
 
 **Not yet run against a real call with a second human.** Everything below the
 API boundary is verified; "does the remote party hear something intelligible"

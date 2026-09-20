@@ -30,21 +30,40 @@ end note
 ASR -> SEG : final  ~676 ms
 SEG -> PIPE : Unit
 PIPE -> PIPE : translate  ~350 ms
-PIPE -> PIPE : synthesise ~872 ms
-PIPE -> PLAY : Translated (24 kHz PCM)
 
-PLAY -> DUCK : close()
-activate DUCK
-note right of DUCK: wpctl set-volume <id> 0.0\nthe original goes silent
-loop every 20 ms chunk
-  PLAY -> PLAY : write to pw-cat
+PIPE -> PLAY : begin() — queued, empty
+note right of PLAY
+  Synthesis has not started yet.
+  The entry grows as chunks arrive.
+end note
+
+group synthesis streams — playout reads the same buffer
+  PIPE -> PIPE : chunk 1  ~200 ms\n(200 ms of audio)
+  PIPE -> PLAY : append()
+  PIPE -> PIPE : chunk 2  +30 ms
+  PIPE -> PLAY : append()
+  PLAY -> DUCK : close()
+  activate DUCK
+  note right of DUCK
+    400 ms buffered, so playout starts.
+    The listener hears the sentence begin
+    while the rest is still synthesising.
+  end note
+  loop remaining chunks, 240 ms every ~30 ms
+    PIPE -> PLAY : append()
+    PLAY -> PLAY : write 20 ms to pw-cat
+  end
 end
+
+PIPE -> PLAY : finish()
+PLAY -> PLAY : drain
 PLAY -> DUCK : open()
 deactivate DUCK
 note right of DUCK: original audible again\nin the gap
 
 note over REC, DUCK
-  Median total: 1928 ms over 17 utterances.  Target: under 2500 ms per direction.
-  Worst observed: 4837 ms - synthesis is the variable term.
+  Heard at ~1.2 s, not 1.9 s: playout starts on the FIRST chunk, not the last.
+  Synthesis runs 4.7-7.1x faster than playback, so it stays ahead once started.
+  Saved: 270 ms on a short sentence, 2070 ms on a long one.
 end note
 @enduml
