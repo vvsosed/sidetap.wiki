@@ -159,11 +159,11 @@ experiment 2 measured **+299 ms** of steady-state buffering at the 16 KiB pipe
 the code actually uses. Expect a short tail; `f` prevents the *next* sentence,
 not that tail.
 
-(The repo quotes 441 ms here instead. That figure came from the same
-experiment but was timed from stop-writing to `pw-cat` **exiting**, on the
-64 KiB default pipe that experiment then recommended replacing — and `f` never
-closes `pw-cat`. README also states both that `f` cuts the sentence in progress
-and that it cannot; the code cuts it.)
+(An earlier 441 ms figure, quoted here and in the README until it was
+corrected, came from the same experiment but was timed from stop-writing to
+`pw-cat` **exiting**, on the 64 KiB default pipe that experiment then
+recommended replacing — and `f` never closes `pw-cat`. See the addendum to
+experiment 2.)
 
 ## When it goes wrong
 
