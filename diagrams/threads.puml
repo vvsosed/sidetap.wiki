@@ -21,7 +21,7 @@ package "Session.start() — 8" {
 
 queue "DroppingQueue x2\n400 blocks ~40 s" as Q1
 queue "results Queue x2" as Q2
-queue "playout deque x2\nlag cap 12 s" as Q3
+queue "playout deque x2\nlag cap 20 s" as Q3
 
 PMIC --> Q1
 PREM --> Q1

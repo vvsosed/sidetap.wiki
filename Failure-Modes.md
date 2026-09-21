@@ -12,7 +12,9 @@ degraded call; hearing nothing is a broken one with no way to tell why.
 
 The duck cycles automatically on every playout tick. **Bypass** and **mute** are
 separate, manual overrides that sit on top of it rather than states of it — they
-are covered in [[Operating]].
+are covered in [[Operating]]. They are tracked as two flags rather than read
+back off the playout they share, because both end in the same suppressed
+state and reading it could not tell them apart.
 
 ## The duck defaults to open
 
@@ -94,9 +96,15 @@ Both capture queues drop rather than block, because blocking would stall
 There are three such markers, because the causes are genuinely different and a
 marker that names the wrong one is worse than a vague one:
 
+The first is deliberately vague about the cause. Four things produce it — the
+lag cap, bypass, mute and `f` — and `transcript.py` names none of them, because
+an earlier wording said "backlog dropped" and read as the lag cap even when the
+user had pressed bypass and the backlog never fired. A marker that names the
+wrong mechanism is worse than one that names none.
+
 | Marker | What happened |
 |---|---|
-| `_(not spoken)_` | The lag cap or bypass discarded it |
+| `_(not spoken)_` | Something discarded it before playout started |
 | `_(not spoken: synthesis stalled)_` | The producer went quiet before a chunk played |
 | `_(cut short before the end)_` | It was playing, and stopped |
 
@@ -110,10 +118,11 @@ talking. Anywhere audio can be lost, sidetap leaves a mark.
 
 ## Errors must be visible
 
-Logging writes to stderr, **except** in TUI mode, where Textual paints over the
-whole screen and every log line is destroyed as it is written. In that mode
-logs go to `~/.local/state/sidetap/sidetap.log` and the path is printed before
-the TUI starts.
+Every run writes a log file beside its own transcript — `<--out>/<session>.log`
+— and prints the path before the TUI starts. Stderr is added on top of that
+only under `--no-tui`, because Textual paints over the whole screen and every
+line written there is destroyed as it is written. A session that cannot write
+to `--out` falls back to `~/.local/state/sidetap/sidetap.log`.
 
 This was not theoretical. A real run failed with both directions dying on a 403
 at the first audio block; the panes went red, and the reason existed nowhere the

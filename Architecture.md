@@ -27,7 +27,7 @@ implementation and, where a test needs one, a fake.
 can declare that it only ever links, or only ever unlinks.
 
 This is not architecture for its own sake. It is what makes the test suite run
-in **3.8 seconds with no audio hardware, no network and no credentials**, which
+in **5.3 seconds with no audio hardware, no network and no credentials**, which
 in turn is what makes it runnable on every change. An audio application whose
 tests need a sound card gets tested rarely.
 
@@ -40,7 +40,7 @@ the audio path, and both are reached only from a command the user ran.
 | Module | Responsibility |
 |---|---|
 | `graph.py` | Parse `pw-dump` into an immutable `PwGraph`. No I/O. |
-| `adapters.py` | The only module that spawns processes. All real ports. |
+| `adapters.py` | All real ports. Every subprocess on the audio path starts here. |
 | `capture.py` | Recorders, the dropping queues, the two tracks. |
 | `tap.py` | Additive tap: a copy of an app's audio, app keeps its own output. |
 | `routing.py` | Full-replacement routing, the duck, the journal, repair. |
@@ -57,8 +57,8 @@ the audio path, and both are reached only from a command the user ran.
 | `run.py` | The composition root: builds everything, owns shutdown. |
 | `cli.py` | Argument parsing and error presentation. |
 | `tui.py` | Textual dashboard. Polls; is never called into. |
-| `ports.py` | The 14 Protocols. Imports nothing from the package. |
-| `types.py` | Shared dataclasses and every tuning constant. |
+| `ports.py` | The 14 Protocols. Imports only `graph` and `types`. |
+| `types.py` | Shared dataclasses and the audio constants. |
 | `recorder.py` | The `pw-record` process lifecycle. |
 | `doctor.py` | Environment and API checks; installs the virtual-mic config. |
 | `cost.py` | Rates and the running spend estimate. |

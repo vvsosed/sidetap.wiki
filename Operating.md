@@ -48,9 +48,32 @@ uv run sidetap devices     # find the app name while the call is live
 uv run sidetap run --app zoom --their-lang ru-RU --my-lang en-US
 ```
 
-Add `--no-tui` for plain logging. In TUI mode logs go to
-`~/.local/state/sidetap/sidetap.log`, because Textual owns the terminal and
-anything written to stderr is painted over as it is written.
+Each run's log lands beside its own transcript — `<--out>/<session>.log`,
+sharing a stem with the `.jsonl` and `.md`, falling back to
+`~/.local/state/sidetap/sidetap.log` only if `--out` cannot be written to. The
+path is printed before the TUI starts. `--no-tui` adds stderr on top of that
+file rather than replacing it, because under the TUI Textual owns the terminal
+and anything written to stderr is painted over as it is written.
+
+### Choosing the voices
+
+`--voice-in-gender` and `--voice-out-gender` take `male` or `female` and pick
+from the built-in table, which is the easy way in. `--voice-in`/`--voice-out`
+still take a full Chirp 3 HD name for anything else. Naming a voice *and*
+asking for a gender in the same direction is rejected at parse time rather than
+one quietly winning — an ignored flag is the failure the table exists to
+prevent, and with the TUI up a warning would be painted over.
+
+The defaults are deliberately not uniform: English defaults male and every
+other language defaults female, so an `en-US ↔ ru-RU` call has two
+distinguishable voices without either flag.
+
+A language outside the table fails fast rather than guessing, because an
+invalid voice name is a fatal `InvalidArgument` at the first utterance — the
+worst moment to discover it. If you are adding one, note that **`ru-RU` is the
+only locale of 53 with fewer than 30 Chirp 3 HD voices**; it has eight, so the
+published catalogue overstates what is available for the language most of these
+examples use.
 
 ## The dashboard
 
@@ -58,7 +81,7 @@ Two panes, one per direction. Each shows the interim transcript as it forms,
 the committed source text, the translation, and a status line:
 
 ```
-asr ●  mt ●  tts ●   lag 0.4s   dropped 0/0   asr 676 mt 350 tts 204
+asr ●  mt ●  tts ●   lag 0.4s   dropped 0/0   1230ms (asr 676 / mt 350 / tts 204)
 ```
 
 The `tts` figure is the wait until playout **accepted** the first chunk, not
@@ -89,6 +112,18 @@ Two alarms can appear, and they mean opposite things:
 | `f` | **Drop backlog** — discard queued translations when you have fallen behind |
 | `q` | Quit, restoring the audio graph |
 
+Every key is clickable as well as typeable. The two that hold a state —
+`Bypass` and `Mute out` — **fill with a highlight colour while engaged**
+(amber under the default theme), so "am I still muted?" is answered by looking
+rather than by remembering.
+
+The lit key reflects the *session's* state, read back through `Metrics`, not a
+copy the dashboard keeps for itself — so it cannot drift from what the rest of
+the program believes. It is **not** proof the change reached PipeWire: bypass
+records its state before linking your microphone, deliberately, so that a
+half-completed bypass still gets cleaned up. A bypass whose mic link failed
+lights the key and says so in the log.
+
 **Bypass** does three things at once: opens the duck so you hear their own
 voice, links your real microphone straight into the virtual mic so they hear
 yours untranslated, and suppresses both playouts so no translation talks over
@@ -98,13 +133,37 @@ transcript stays continuous and toggling back restarts nothing.
 **Mute out** is one-directional and is not bypass: your real microphone is *not*
 linked through, so the other party hears nothing from you at all.
 
-Both discard their queued audio on entry. A backlog built while muted describes
-a conversation that has already moved on; played later it arrives as a voice
+**The two compose rather than overwrite each other.** Bypass already suppresses
+your outbound playout as its third effect, so pressing `m` while bypassed
+changes what you come back *to*, not what bypass is doing now — and leaving
+bypass restores your mute instead of silently clearing it. `Mute out` stays lit
+throughout, which is the point: a mute that survives a bypass is the state you
+are most likely to forget you set.
+
+Whenever a playout's suppression actually changes, in either direction, its
+queue is thrown away. Nothing upstream knows a playout is suppressed, so
+synthesis keeps filling the queue the whole time; the lag cap bounds that pile
+at 20 s rather than preventing it. Without the flush on the way *out*, coming
+back replays 20 s of a conversation that has already moved on — a voice
 recapping the last minute.
 
-**Drop backlog** cannot cut the current sentence short. About 441 ms of audio is
-already inside `pw-cat` and will finish playing — measured. It prevents the next
-sentence, not this one.
+"Actually changes" is load-bearing: pressing `m` while bypassed, or bypassing
+while already muted, leaves the outbound playout suppressed either way and
+flushes nothing. Re-asserting a state that already holds would chop whichever
+sentence is playing for no reason.
+
+**Drop backlog** clears everything queued and cuts the sentence in progress
+short too. What you still hear afterwards is the audio already handed to
+`pw-cat`, which is past this process's control and plays out regardless —
+experiment 2 measured **+299 ms** of steady-state buffering at the 16 KiB pipe
+the code actually uses. Expect a short tail; `f` prevents the *next* sentence,
+not that tail.
+
+(The repo quotes 441 ms here instead. That figure came from the same
+experiment but was timed from stop-writing to `pw-cat` **exiting**, on the
+64 KiB default pipe that experiment then recommended replacing — and `f` never
+closes `pw-cat`. README also states both that `f` cuts the sentence in progress
+and that it cannot; the code cuts it.)
 
 ## When it goes wrong
 
@@ -118,7 +177,11 @@ sentence, not this one.
 
 ## Transcripts
 
-JSONL written and flushed per finalised utterance — an unclean exit keeps
-everything — and Markdown rendered at close. Both land in `--out`, default
-`transcripts/`. Every row carries the per-stage latency breakdown, and anything
-the lag cap discarded is marked `dropped` rather than silently missing.
+A session writes three files into `--out` (default `transcripts/`) under one
+stem: the `.jsonl`, the `.md`, and its own `.log`. All three are printed at
+exit.
+
+JSONL is written and flushed per finalised utterance — an unclean exit keeps
+everything — and the Markdown is rendered at close. Every row carries the
+per-stage latency breakdown, and anything not spoken is marked rather than
+silently missing.

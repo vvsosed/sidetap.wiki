@@ -45,8 +45,10 @@ building a fresh stream and timeline.
 
 ![rotation](images/rotation.png)
 
-Note the two clocks diverging: 240 s of wall clock is only ~72 s of audio
-actually sent, because the gate dropped the rest. Rotation is driven by wall
+Note the two clocks diverging: 240 s of wall clock is a much smaller amount of
+audio actually sent — the gate dropped the rest. (How much depends entirely on
+how talkative the call is; the figure in the diagram is illustrative, not
+measured.) Rotation is driven by wall
 clock (the API limit is wall clock), while transcript timestamps come from the
 audio timeline. Confusing them drifts the transcript by the amount of silence
 removed.
