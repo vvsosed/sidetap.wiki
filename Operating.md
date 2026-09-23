@@ -55,6 +55,18 @@ path is printed before the TUI starts. `--no-tui` adds stderr on top of that
 file rather than replacing it, because under the TUI Textual owns the terminal
 and anything written to stderr is painted over as it is written.
 
+### Committing early, and when to turn it off
+
+By default sidetap does not wait for a sentence to end before translating it:
+it commits a stable prefix once two consecutive interim hypotheses agree. That
+only engages after roughly **11 s of continuous speech**, because Chirp emits
+no interims below that, so ordinary turn-taking is unaffected either way. What
+it fixes is the monologue, where a final can be half a minute away.
+
+`--no-early-commit` waits for the final instead. Worth passing if you want to
+hear the difference on your own material, or if a repeated clause is bothering
+you more than a long silence would.
+
 ### Choosing the voices
 
 `--voice-in-gender` and `--voice-out-gender` take `male` or `female` and pick
@@ -83,6 +95,11 @@ the committed source text, the translation, and a status line:
 ```
 asr ●  mt ●  tts ●   lag 0.4s   dropped 0/0   1230ms (asr 676 / mt 350 / tts 204)
 ```
+
+The interim line is emptier than it looks. Chirp emits no interim results for
+short utterances, so through ordinary turn-taking that line stays blank and the
+pane only fills once the sentence is final. It is during a long stretch of
+speech that it earns its place.
 
 The `tts` figure is the wait until playout **accepted** the first chunk, not
 how long the whole sentence took to synthesise — playout starts speaking before
@@ -173,6 +190,8 @@ experiment 2.)
 | The other party hears nothing | The virtual mic is not selected, or was reset by a messenger restart |
 | Translation arrives, then stops | Check the log for a fatal recognition error; one direction can die while the other lives |
 | Everything green, nothing happening | `NO AUDIO ARRIVING` on a pane; the app's stream restarted and was not re-tapped |
+| A burst of the original inside one long sentence | The duck's hold hit its 2 s bound; expected roughly once a minute at `--speaking-rate-in 1.4`, and the bound is what stops a stall silencing the call |
+| The same clause spoken twice during a monologue | A re-windowed hypothesis too short to anchor; grep the log for `already spoken` |
 | Call audio gone after a crash | `uv run sidetap doctor --repair` |
 
 ## Transcripts

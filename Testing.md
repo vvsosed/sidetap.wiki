@@ -1,6 +1,6 @@
 # Testing
 
-**472 tests, ~5.3 seconds, no audio hardware, no network, no credentials.**
+**555 tests, about 5 seconds, no audio hardware, no network, no credentials.**
 
 That combination is the point. An audio application whose tests need a sound
 card and a cloud account gets tested rarely, and the bugs that matter here are
@@ -65,3 +65,22 @@ to be installed:
 
 Both now take the path as a parameter. A test that reads anything under `$HOME`
 is a test whose result depends on who ran it.
+
+## Two fixtures that can catch a wrong assumption
+
+Every other fixture in the suite was hand-written from the same assumptions the
+code was written from, so it shares them and cannot catch one being wrong. Two
+are real captures instead:
+
+- `tests/fixtures/pw_dump_real.json` — a real `pw-dump`, scrubbed.
+- `tests/fixtures/chirp_interims.json` — every result of three real streaming
+  recognitions, committed because it costs a live API call to reproduce and it
+  is the only evidence for whether a prefix is safe to commit. Replaying it
+  pins a capitalisation change, a punctuation revision, and that a word the
+  final inserted was never committed early.
+
+Even that was not enough. The capture is **synthetic speech**, and real calls
+later exposed two behaviours it never showed: a hypothesis revised wholesale
+mid-utterance, and a final re-windowed to reach back past what had already been
+spoken. Both duplicated speech a listener heard. Nothing offline found them —
+`docs/manual-smoke.md` and a real call did.

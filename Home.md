@@ -8,7 +8,45 @@ speaks it into your headphones, and translates what *you* say into theirs and
 feeds it back as a virtual microphone. Neither side installs anything. The
 messenger never knows sidetap exists.
 
-![signal flow](images/signal-flow.png)
+```mermaid
+flowchart TD
+  Them(["Remote party speaks ru-RU"])
+  You(["You speak en-US"])
+  Phones["Your headphones"]
+
+  subgraph INDIR["IN, what they say"]
+    App["Messenger stream"]
+    Cap["capture node, pw-record"]
+    Duck["duck node, sidetap_duck"]
+    AsrIn["ASR ru-RU"]
+    MtIn["translate ru to en"]
+    TtsIn["TTS en voice"]
+    App -->|"tap, additive"| Cap
+    App -->|"route, replaces the link to your speakers"| Duck
+    Cap --> AsrIn --> MtIn --> TtsIn
+  end
+
+  subgraph OUTDIR["OUT, what you say"]
+    Mic["Your microphone"]
+    AsrOut["ASR en-US"]
+    MtOut["translate en to ru"]
+    TtsOut["TTS ru voice"]
+    VirtMic["sidetap_tts_sink, then sidetap_virtmic"]
+    Mic --> AsrOut --> MtOut --> TtsOut --> VirtMic
+  end
+
+  Them --> App
+  TtsIn --> Phones
+  Duck -->|"silenced while the translation speaks"| Phones
+  You --> Mic
+  VirtMic -->|"selected as your microphone"| App
+  App --> Them
+```
+
+**The tap and the duck are two separate links off the same app ports, not a
+chain.** Recognition must not listen through the duck: closing it would make
+sidetap deaf to the sentence it is in the middle of hearing, and it would go
+deaf precisely while someone is speaking. See [Audio Graph](Audio-Graph).
 
 ## What makes this hard
 
@@ -18,9 +56,14 @@ and the failure modes:
 - **Taking audio from an app that is not trying to give it to you.** sidetap
   rewires the PipeWire graph underneath a running application, and has to put
   it back — including after a `kill -9`.
-- **Half-duplex by nature.** A cascaded ASR → MT → TTS pipeline cannot start
-  translating until a sentence ends. Every design choice trades against the
-  ~2 s that costs.
+- **Half-duplex by nature, and only partly escapable.** A cascaded
+  ASR → MT → TTS pipeline cannot translate a sentence before it has one. For
+  ordinary turn-taking that is simply the cost — about 2 s — because Chirp
+  emits no interim results at all for short utterances, so there is nothing to
+  commit early from. For a monologue it was far worse: 34.8 s of continuous
+  speech produced one final after a **29.3 s** silence. sidetap now commits a
+  stable prefix part-way through, which fixes the second case and leaves the
+  first untouched.
 - **Failing safe.** Every fail-safe answers one question: *if this breaks
   mid-call, does the user still hear the person they are talking to?*
 
@@ -38,11 +81,20 @@ and the failure modes:
 
 ## Status
 
-Working end to end. 472 tests, ~5.3 s, no hardware or credentials required.
+Working end to end. 555 tests, ~5 s, no hardware or credentials required.
 
-**Not yet run against a real call with a second human.** Everything below the
-API boundary is verified; "does the remote party hear something intelligible"
-is not. See `docs/manual-smoke.md` in the repository.
+**Run against three live calls**, against lecture audio played through a
+browser. Duplicated speech went **15% to 5% to 0%** as two defects were found
+and fixed; against a `--no-early-commit` control on the same material, the
+median silence between hearing translated speech fell from **7.0 s to 5.5 s**,
+p90 from **32.5 s to 10.2 s**, and gaps over 20 s from **seven to one**.
+
+**The outbound direction is still essentially untested** — one transcript row
+in each of those sessions, because the calls were listening rather than
+speaking. "Does the remote party hear something intelligible" remains
+unverified. Two further faults are known and accepted rather than fixed; see
+[Failure Modes](Failure-Modes). The rest of what a real call can show and a
+fake cannot is in `docs/manual-smoke.md` in the repository.
 
 ## Quick start
 

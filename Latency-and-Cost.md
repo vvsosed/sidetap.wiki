@@ -4,8 +4,10 @@ All figures measured on a real machine against the live APIs, not estimated.
 
 ## Where the time goes
 
-A cascaded pipeline cannot begin translating until a sentence ends, so latency
-is dominated by waiting for the speaker to stop.
+A cascaded pipeline cannot translate a sentence before it has one, so latency
+is dominated by waiting for the speaker to stop. For short turn-taking that is
+irreducible here — Chirp emits no interim results to commit early from. For a
+monologue it is not; see below.
 
 Measured over 17 spoken utterances across two sessions, English into Russian:
 
@@ -63,10 +65,27 @@ second. The lag cap stayed measured.
 
 ### Where the time is still lost
 
-Recognition finality. Chirp must declare a result final before translation
-starts at all, so the remaining floor is ASR plus MT. `FinalsOnlySegmenter` is
-the placeholder for LocalAgreement-2, which would commit a clause once two
-interim hypotheses agree — see [[Pipeline]]. That seam exists and is unused.
+Recognition finality, for anything short. Chirp declares a result final about
+a second after the speaker stops, and below roughly 11 s of continuous speech
+it emits no interims at all, so there is nothing to commit early from and the
+floor stays ASR plus MT.
+
+For continuous speech that floor was far worse than a second, and is now gone.
+A 34.8 s monologue produced one final at 7.4 s and then **nothing for 29.3 s**.
+`LocalAgreementSegmenter` turns that into a commit roughly every 5 s — see
+[[Pipeline]]. Measured across three live calls against a `--no-early-commit`
+control on the same material:
+
+| Silence between hearing translated speech | control | early commit |
+|---|---|---|
+| median | 7.0 s | **5.5 s** |
+| p90 | 32.5 s | **10.2 s** |
+| gaps over 20 s | 7 | **1** |
+
+Committing early is **not** a backlog fix. It moves when a translation starts,
+not how fast it plays; backlog grows at `(output duration / input duration) - 1`
+per second and `--speaking-rate-in` is still the only lever that makes it
+drain.
 
 `--mt-model general/nmt` is also worth about **195 ms** against the default
 translation LLM (Experiment 3), at some cost to idiom — the gain shows up on

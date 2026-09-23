@@ -8,7 +8,29 @@ Every fail-safe in sidetap answers one question:
 Silence is the worst outcome. Hearing the other party untranslated is a
 degraded call; hearing nothing is a broken one with no way to tell why.
 
-![the duck's two states](images/duck-state.png)
+```mermaid
+stateDiagram-v2
+    state "OPEN, you hear the original" as Open
+    state "CLOSED, original silenced" as Closed
+    state "HELD, mid-sentence gap" as Starved
+    state "HELD, between two clauses" as Hold
+
+    [*] --> Open: starts open, deliberately
+    Open --> Closed: a translation begins playing
+    Closed --> Open: nothing left to speak
+    Closed --> Starved: synthesis ran dry mid-sentence
+    Starved --> Closed: more audio arrived
+    Starved --> Open: 2 s bound reached, utterance given up on
+    Closed --> Hold: queue drained, but more of this sentence is coming
+    Hold --> Closed: the next clause plays
+    Hold --> Open: the final arrived, or the 2 s bound was reached
+```
+
+This cycles **on every playout tick**, with no user involvement, and
+`DuckControl` calls `wpctl` only on a transition — one call per utterance
+rather than fifty a second. Neither HELD state is a third `DuckControl` state:
+the class holds one boolean and `close()` is idempotent, so holding shut costs
+no extra call. What differs is that playout declines to reopen.
 
 The duck cycles automatically on every playout tick. **Bypass** and **mute** are
 separate, manual overrides that sit on top of it rather than states of it — they
@@ -25,19 +47,35 @@ fails, the duck is left open and the original remains audible.
 Closed-by-default would invert this: any failure would cut you off from the
 call entirely, by the tool meant to help you follow it.
 
-### The one case where it stays shut on purpose
+### The two cases where it stays shut on purpose
 
-Since playout starts an utterance before synthesis has finished, a sentence can
-run dry part-way through. Reopening the duck for that gap would let a burst of
-the untranslated original through the middle of a translated sentence, which is
-more jarring than a brief silence — so the duck **holds shut** across it, and
-for up to two seconds you hear nothing from anyone.
+Both are deliberate silences, and both are bounded for exactly the reason this
+page exists.
 
-That is the only deliberate silence in sidetap, and it is bounded for exactly
-the reason this page exists. After **2 s** the utterance is given up on, the
-duck reopens, and the original returns. A duck that stayed shut would leave the
-other party talking to someone who cannot hear them, and `Playout.run`'s
-`finally` cannot clear it if the thread is blocked rather than dying.
+**A sentence that runs dry.** Playout starts an utterance before synthesis has
+finished, so it can run out part-way through. Reopening for that gap would let
+a burst of the untranslated original through the middle of a translated
+sentence, which is more jarring than a brief silence.
+
+**A gap between two clauses of one sentence.** Committing early means the queue
+drains between clauses although the sentence is not over. Without a hold, the
+original would leak through roughly every 5 s of a monologue.
+
+After **2 s** each gives up, the duck reopens, and the original returns. A duck
+that stayed shut would leave the other party talking to someone who cannot hear
+them, and `Playout.run`'s `finally` cannot clear it if the thread is blocked
+rather than dying.
+
+The two count on **separate** counters, and that separation was itself a bug
+fix: sharing one let a hold spend an incoming clause's start budget and
+truncate it — measured at 10 ticks instead of 100. The continuation hold is
+cleared only by a chunk actually written or by `flush()`, never by arming,
+because a bound the caller can renew is not a bound: before that was fixed, a
+probe arming every 50 ticks with nothing ever queued held the duck shut for the
+entire 100 000-tick run. Worst case after the fix is **99 ticks, 1.98 s**,
+across every adversarial pattern tried. `pipeline._speak` arms it only after
+playout has accepted audio, so a direction whose translator is down cannot
+re-arm it at all.
 
 Two things follow from that, and both were bugs before they were rules:
 
@@ -151,3 +189,19 @@ That check runs *first*, before the router touches anything, because it is a
 pure read and the failure it catches is a first-run failure. Checking it after
 `engage()` would mean the one machine it fires on gets its call audio rewired
 and then an exception.
+
+## Two faults accepted rather than fixed
+
+Both were found on live calls, and both are logged.
+
+- **At `--speaking-rate-in 1.4` the continuation hold reaches its 2 s bound
+  roughly once a minute**, and the original leaks through for a moment. The
+  gap between clauses widens as the translated audio plays faster, until it
+  sits just past the bound. The bound was not raised: it is the fail-open
+  guard, and a hold long enough never to expire is a duck that can stay shut —
+  the one outcome this page exists to prevent. A lower `--speaking-rate-in`
+  narrows the gap instead.
+- **A re-window reaching back over fewer than eight already-spoken words still
+  repeats them.** Catching those would mean lowering `MIN_ANCHOR` until an
+  ordinary recurring phrase anchors instead, which silently drops new speech.
+  Repeating a few words is the lesser failure, and it is the one chosen.

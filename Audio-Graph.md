@@ -4,7 +4,29 @@ This is where most of sidetap's difficulty lives. Everything else is a
 pipeline; this part rewires a running system underneath applications that have
 no idea it is happening, and has to put it back.
 
-![the graph before and after](images/audio-graph.png)
+```mermaid
+flowchart LR
+  subgraph BEFORE["Before, WirePlumber's default"]
+    A1["Zoom stream"] --> S1["alsa_output, your speakers"]
+  end
+
+  subgraph AFTER["After, an additive tap plus replacement routing"]
+    A2["Zoom stream"]
+    R2["pw-record capture node"]
+    D2["sidetap_duck, pw-loopback"]
+    P2["pw-cat playback, the translation"]
+    S2["alsa_output, your speakers"]
+    A2 -.->|"unlinked by routing"| S2
+    A2 -->|"tap.py, additive"| R2
+    A2 -->|"routing.py, replacement"| D2
+    D2 --> S2
+    P2 --> S2
+  end
+```
+
+The dashed edge is the link routing **removes**: WirePlumber autoconnected the
+app to your speakers, and sidetap takes that away so everything the app plays
+arrives at a node it controls the volume of.
 
 ## Full-replacement routing
 
@@ -41,8 +63,9 @@ done.
 
 ## The duck
 
-`wpctl set-volume <id> 0.0` while a translation plays, `1.0` when the queue
-empties.
+`wpctl set-volume <id> 0.0` while a translation plays, `1.0` once there is
+nothing left to speak — with two bounded exceptions where it stays at `0.0`
+although nothing is playing, covered in [Failure Modes](Failure-Modes).
 
 > **`object.id`, not `object.serial`.** sidetap identifies nodes by
 > `object.serial` everywhere else, because PipeWire recycles ids and a

@@ -21,13 +21,13 @@ implementation and, where a test needs one, a fake.
 | `Recognizer` | `GoogleRecognizer` (Chirp 2) | `FakeRecognizer` |
 | `Translator` | `GoogleTranslator` | `FakeTranslator` |
 | `Synthesizer` | `ChirpSynthesizer` (Chirp 3 HD) | `FakeSynthesizer` |
-| `Segmenter` | `FinalsOnlySegmenter` | — (real one is already pure) |
+| `Segmenter` | `LocalAgreementSegmenter`, or `FinalsOnlySegmenter` | — (both are already pure) |
 
 `Linker` and `Unlinker` are separate protocols served by one class, so a caller
 can declare that it only ever links, or only ever unlinks.
 
 This is not architecture for its own sake. It is what makes the test suite run
-in **5.3 seconds with no audio hardware, no network and no credentials**, which
+in **about 5 seconds with no audio hardware, no network and no credentials**, which
 in turn is what makes it runnable on every change. An audio application whose
 tests need a sound card gets tested rarely.
 
@@ -47,7 +47,7 @@ the audio path, and both are reached only from a command the user ran.
 | `vad.py` | `SilenceGate` over webrtcvad. |
 | `asr.py` | Streaming recognition, keepalive, rotation, error classification. |
 | `rotation.py` | `AudioTimeline` and `StreamClock` — two different clocks. |
-| `segment.py` | The `Segmenter` seam. `FinalsOnlySegmenter` today. |
+| `segment.py` | The `Segmenter` seam. Commits early by default; `--no-early-commit` waits for a final. |
 | `translate.py` | Cloud Translation with a sticky fallback to NMT. |
 | `tts.py` | Chirp 3 HD synthesis. |
 | `pipeline.py` | One direction wired end to end. Instantiated twice. |
@@ -65,7 +65,38 @@ the audio path, and both are reached only from a command the user ran.
 
 ## Threads, not asyncio
 
-![threads and queues](images/threads.png)
+```mermaid
+flowchart LR
+  subgraph CAP["PipeWireCapture.start, 3 threads"]
+    PMIC["pump-mic"]
+    PREM["pump-remote"]
+    TAP["app-tap, re-links a restarted stream every 2 s"]
+  end
+
+  subgraph SESS["Session.start, 8 threads"]
+    ROUTE["routing-watch, every 2 s"]
+    HEALTH["capture-health, every 1 s"]
+    ASR["asr-in and asr-out"]
+    MT["mt-in and mt-out"]
+    PLAY["playout-in and playout-out"]
+  end
+
+  Q1[["DroppingQueue x2, 400 blocks, about 40 s"]]
+  Q2[["results Queue x2"]]
+  Q3[["playout deque x2, lag cap 20 s"]]
+  MAIN["Main thread, Textual TUI, 10 Hz poll"]
+  MET(["Metrics, one lock"])
+
+  PMIC --> Q1
+  PREM --> Q1
+  Q1 --> ASR --> Q2 --> MT --> Q3 --> PLAY
+
+  MAIN -.->|"polls a snapshot"| MET
+  ASR -.-> MET
+  MT -.-> MET
+  PLAY -.-> MET
+  HEALTH -.-> MET
+```
 
 The Google SDKs hand back **synchronous generators**, and `StreamingRecognize`
 blocks. Wrapping that in an event loop would add a layer and buy nothing.
@@ -81,6 +112,11 @@ Two rules hold it together:
 2. **Queues drop rather than block.** Blocking a capture queue would stall
    `pw-record` itself. Every drop is counted and surfaced — audio lost silently
    reads back as nobody having spoken.
+
+Shutdown joins the two groups separately, on **one shared deadline each** —
+3 s for `Session`'s eight (`run.py`), 2 s for capture's three (`capture.py`).
+Restoring the audio graph matters more than a tidy exit, so the deadline is on
+the group rather than per thread.
 
 ## Two clocks, deliberately
 
