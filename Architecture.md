@@ -67,35 +67,34 @@ the audio path, and both are reached only from a command the user ran.
 
 ```mermaid
 flowchart LR
-  subgraph CAP["PipeWireCapture.start, 3 threads"]
-    PMIC["pump-mic"]
-    PREM["pump-remote"]
-    TAP["app-tap, re-links a restarted stream every 2 s"]
+  subgraph CAP["PipeWireCapture.start &mdash; 3 threads"]
+    direction LR
+    PUMP["pump-mic<br/>pump-remote"]
+    TAP["app-tap<br/>re-links a restarted stream, every 2 s"]
   end
 
-  subgraph SESS["Session.start, 8 threads"]
-    ROUTE["routing-watch, every 2 s"]
-    HEALTH["capture-health, every 1 s"]
-    ASR["asr-in and asr-out"]
-    MT["mt-in and mt-out"]
-    PLAY["playout-in and playout-out"]
+  Q1[["DroppingQueue &times;2<br/>400 blocks, about 40 s"]]
+
+  subgraph SESS["Session.start &mdash; 8 threads"]
+    direction LR
+    ASR["asr-in / asr-out"]
+    Q2[["results Queue &times;2"]]
+    MT["mt-in / mt-out"]
+    Q3[["playout deque &times;2<br/>lag cap 20 s"]]
+    PLAY["playout-in / playout-out"]
+    WATCH["routing-watch, 2 s<br/>capture-health, 1 s"]
+    ASR --> Q2 --> MT --> Q3 --> PLAY
   end
 
-  Q1[["DroppingQueue x2, 400 blocks, about 40 s"]]
-  Q2[["results Queue x2"]]
-  Q3[["playout deque x2, lag cap 20 s"]]
-  MAIN["Main thread, Textual TUI, 10 Hz poll"]
-  MET(["Metrics, one lock"])
+  MET(["Metrics<br/>one lock"])
+  MAIN["Main thread<br/>Textual TUI, 10 Hz"]
 
-  PMIC --> Q1
-  PREM --> Q1
-  Q1 --> ASR --> Q2 --> MT --> Q3 --> PLAY
-
-  MAIN -.->|"polls a snapshot"| MET
+  PUMP --> Q1 --> ASR
   ASR -.-> MET
   MT -.-> MET
   PLAY -.-> MET
-  HEALTH -.-> MET
+  WATCH -.-> MET
+  MET -.->|"polled, never pushed"| MAIN
 ```
 
 The Google SDKs hand back **synchronous generators**, and `StreamingRecognize`

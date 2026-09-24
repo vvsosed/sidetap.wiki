@@ -9,38 +9,35 @@ feeds it back as a virtual microphone. Neither side installs anything. The
 messenger never knows sidetap exists.
 
 ```mermaid
-flowchart TD
-  Them(["Remote party speaks ru-RU"])
+flowchart LR
+  Them(["They speak ru-RU"])
+  TheyHear(["They hear ru-RU"])
   You(["You speak en-US"])
-  Phones["Your headphones"]
+  YouHear(["You hear en-US"])
 
-  subgraph INDIR["IN, what they say"]
-    App["Messenger stream"]
-    Cap["capture node, pw-record"]
-    Duck["duck node, sidetap_duck"]
-    AsrIn["ASR ru-RU"]
-    MtIn["translate ru to en"]
-    TtsIn["TTS en voice"]
-    App -->|"tap, additive"| Cap
-    App -->|"route, replaces the link to your speakers"| Duck
-    Cap --> AsrIn --> MtIn --> TtsIn
+  AppOut["messenger:<br/>their audio"]
+  AppIn["messenger:<br/>mic set to sidetap_virtmic"]
+
+  subgraph IN["IN &mdash; what they say"]
+    Cap["capture<br/>pw-record"]
+    PipeIn["ASR ru-RU<br/>translate<br/>TTS en-US"]
+    Duck["duck<br/>sidetap_duck"]
+    Cap --> PipeIn
   end
 
-  subgraph OUTDIR["OUT, what you say"]
-    Mic["Your microphone"]
-    AsrOut["ASR en-US"]
-    MtOut["translate en to ru"]
-    TtsOut["TTS ru voice"]
-    VirtMic["sidetap_tts_sink, then sidetap_virtmic"]
-    Mic --> AsrOut --> MtOut --> TtsOut --> VirtMic
+  subgraph OUT["OUT &mdash; what you say"]
+    Mic["your mic"]
+    PipeOut["ASR en-US<br/>translate<br/>TTS ru-RU"]
+    Mic --> PipeOut
   end
 
-  Them --> App
-  TtsIn --> Phones
-  Duck -->|"silenced while the translation speaks"| Phones
+  Them --> AppOut
+  AppOut -->|"tap, additive"| Cap
+  AppOut -->|"routed away<br/>from your speakers"| Duck
+  PipeIn --> YouHear
+  Duck -.->|"muted while<br/>it speaks"| YouHear
   You --> Mic
-  VirtMic -->|"selected as your microphone"| App
-  App --> Them
+  PipeOut --> AppIn --> TheyHear
 ```
 
 **The tap and the duck are two separate links off the same app ports, not a

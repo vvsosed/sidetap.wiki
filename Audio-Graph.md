@@ -6,22 +6,26 @@ no idea it is happening, and has to put it back.
 
 ```mermaid
 flowchart LR
-  subgraph BEFORE["Before, WirePlumber's default"]
-    A1["Zoom stream"] --> S1["alsa_output, your speakers"]
+  subgraph BEFORE["Before &mdash; WirePlumber's default"]
+    direction TB
+    A1["Zoom stream"] --> S1["alsa_output<br/>your speakers"]
   end
 
-  subgraph AFTER["After, an additive tap plus replacement routing"]
+  subgraph AFTER["After &mdash; additive tap, plus replacement routing"]
+    direction TB
     A2["Zoom stream"]
-    R2["pw-record capture node"]
-    D2["sidetap_duck, pw-loopback"]
-    P2["pw-cat playback, the translation"]
-    S2["alsa_output, your speakers"]
+    R2["pw-record<br/>capture node"]
+    D2["sidetap_duck<br/>pw-loopback"]
+    P2["pw-cat playback<br/>the translation"]
+    S2["alsa_output<br/>your speakers"]
     A2 -.->|"unlinked by routing"| S2
     A2 -->|"tap.py, additive"| R2
     A2 -->|"routing.py, replacement"| D2
     D2 --> S2
     P2 --> S2
   end
+
+  S1 ~~~ A2
 ```
 
 The dashed edge is the link routing **removes**: WirePlumber autoconnected the

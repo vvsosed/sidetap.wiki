@@ -10,20 +10,20 @@ degraded call; hearing nothing is a broken one with no way to tell why.
 
 ```mermaid
 stateDiagram-v2
-    state "OPEN, you hear the original" as Open
-    state "CLOSED, original silenced" as Closed
-    state "HELD, mid-sentence gap" as Starved
-    state "HELD, between two clauses" as Hold
+    state "OPEN &mdash; you hear the original" as Open
+    state "CLOSED &mdash; original silenced" as Closed
+    state "HELD &mdash; mid-sentence gap" as Starved
+    state "HELD &mdash; between two clauses" as Hold
 
-    [*] --> Open: starts open, deliberately
-    Open --> Closed: a translation begins playing
+    [*] --> Open: starts open
+    Open --> Closed: a translation begins
     Closed --> Open: nothing left to speak
-    Closed --> Starved: synthesis ran dry mid-sentence
+    Closed --> Starved: synthesis ran dry
     Starved --> Closed: more audio arrived
-    Starved --> Open: 2 s bound reached, utterance given up on
-    Closed --> Hold: queue drained, but more of this sentence is coming
+    Starved --> Open: 2 s bound, utterance dropped
+    Closed --> Hold: more of this sentence is coming
     Hold --> Closed: the next clause plays
-    Hold --> Open: the final arrived, or the 2 s bound was reached
+    Hold --> Open: the final arrived, or 2 s bound
 ```
 
 This cycles **on every playout tick**, with no user involvement, and
@@ -134,17 +134,18 @@ Both capture queues drop rather than block, because blocking would stall
 There are three such markers, because the causes are genuinely different and a
 marker that names the wrong one is worse than a vague one:
 
-The first is deliberately vague about the cause. Four things produce it — the
-lag cap, bypass, mute and `f` — and `transcript.py` names none of them, because
-an earlier wording said "backlog dropped" and read as the lag cap even when the
-user had pressed bypass and the backlog never fired. A marker that names the
-wrong mechanism is worse than one that names none.
-
 | Marker | What happened |
 |---|---|
 | `_(not spoken)_` | Something discarded it before playout started |
 | `_(not spoken: synthesis stalled)_` | The producer went quiet before a chunk played |
 | `_(cut short before the end)_` | It was playing, and stopped |
+
+The first is deliberately vague about the cause, and that is the considered
+choice. Four things produce it — the lag cap, bypass, mute and `f` — and
+`transcript.py` names none of them, because an earlier wording said "backlog
+dropped" and read as the lag cap even when the user had pressed bypass and the
+backlog never fired. A marker that names the wrong mechanism is worse than one
+that names none.
 
 The source line is written in every case. Losing the row loses the other
 party's sentence with it, so it reads back as though they never spoke.

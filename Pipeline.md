@@ -15,13 +15,13 @@ sequenceDiagram
     participant DUCK as DuckControl
 
     REC->>VAD: 100 ms block
-    VAD->>ASR: forward; silence dropped past a 500 ms tail
+    VAD->>ASR: forward, minus silence past a 500 ms tail
     ASR->>SEG: every result, interim and final
     Note over SEG: an interim commits only what the one before it agreed on
     SEG->>PIPE: Unit
     PIPE->>PIPE: translate, about 350 ms
     PIPE->>PLAY: begin, queued and empty
-    Note over PLAY: synthesis has not started; the entry grows as chunks arrive
+    Note over PLAY: synthesis has not started, the entry grows as chunks arrive
     loop 240 ms of audio every 30 ms
         PIPE->>PLAY: append
     end
